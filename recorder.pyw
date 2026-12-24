@@ -26,6 +26,9 @@ SUSTAIN = 3           # consecutive 1 s samples at/above threshold
 COOLDOWN = 30         # seconds between records during one long episode
 TOP = 15
 RETENTION_DAYS = 30
+OPERATOR = ROOT.parent / "lag-ops" / "lagops.py"  # started when the machine stays pinned
+OPERATOR_MINUTES = 5       # pinned minutes out of the last 10
+OPERATOR_COOLDOWN = 45 * 60
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 u32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -126,15 +129,26 @@ def prune():
             p.unlink(missing_ok=True)
 
 
+def start_operator():
+    import subprocess
+    if OPERATOR.exists():
+        subprocess.Popen([sys.executable, str(OPERATOR), "run"], cwd=OPERATOR.parent, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=subprocess.CREATE_NO_WINDOW | subprocess.NORMAL_PRIORITY_CLASS)
+
+
 def main():
     DATA.mkdir(exist_ok=True)
     if not k32.CreateMutexW(None, False, "Local\\cpu-saturation-recorder") or ctypes.get_last_error() == 183:
         return  # already running
+    k32.GetCurrentProcess.restype = W.HANDLE
+    k32.SetPriorityClass.argtypes = [W.HANDLE, W.DWORD]
     k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00008000)  # above normal: still sees the spike
     idle0, tot0 = system_times()
     minute, msamples, hot = None, [], deque(maxlen=SUSTAIN)
     episode = None  # (snapshot, t_start, samples)
     last_record, last_prune = 0.0, 0.0
+    averages, last_operator = deque(maxlen=10), -float(OPERATOR_COOLDOWN)
     while True:
         time.sleep(1)
         idle1, tot1 = system_times()
@@ -151,6 +165,14 @@ def main():
                         f.write("minute,avg,max,secs_over\n")
                     f.write(f"{minute},{sum(msamples) / len(msamples):.1f},{max(msamples):.1f},"
                             f"{sum(1 for s in msamples if s >= THRESHOLD)}\n")
+                averages.append(sum(msamples) / len(msamples))
+                if (sum(a >= THRESHOLD for a in averages) >= OPERATOR_MINUTES
+                        and now - last_operator >= OPERATOR_COOLDOWN):
+                    last_operator = now
+                    try:
+                        start_operator()
+                    except OSError:
+                        pass
             minute, msamples = stamp, []
             if now - last_prune > 86400:
                 prune()
