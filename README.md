@@ -8,6 +8,7 @@ When the whole machine stays at 90% CPU or more for 3 seconds, it writes down th
 
 - **Cheap while idle.** One system call per second (`GetSystemTimes`), about 0.3% of one core on my machine. Only during saturation does it take a full process snapshot, which takes about 0.1 s. No WMI, no opening of individual processes.
 - **Catches processes that already exited.** `unattributed` is the CPU used by processes that ended inside the window, and `churn` lists their names.
+- **Can hand over to a fixer.** When 5 of the last 10 minutes averaged 90% or more, it starts [`lag-ops`](../lag-ops) if that folder is next to it, at most once every 45 minutes.
 
 ## Run
 

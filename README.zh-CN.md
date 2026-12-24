@@ -17,6 +17,7 @@
 - **口径**：`core_pct` 是"一个逻辑核的百分比"，本机 8 核，800% = 全机满载。
   - `unattributed`：打满窗口内已经退出的进程用掉的 CPU，快照抓不到。
   - `churn`：这些短命进程的名字。
+- **自动处理**：10 分钟里有 5 分钟平均 ≥90% 时，启动旁边的 [`lag-ops`](../lag-ops/README.zh-CN.md) 处理一轮，两轮至少隔 45 分钟。
 - **停用**：`Disable-ScheduledTask 'CPU Saturation Recorder'`，然后结束对应的 `pythonw` 进程。
 
 配套工具：
